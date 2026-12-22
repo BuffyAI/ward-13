@@ -395,7 +395,7 @@
 
     // ---------- game state ----------
     const P = {
-      x: 0, z: 2.2, yaw: 0, pitch: 0, eye: 1.68,
+      x: 0, z: 2.2, yaw: Math.PI, pitch: 0, eye: 1.68,
       keys: 0, time: 0, running: false, over: false, won: false,
       ghost: { active: false, x: 0, z: 0, phase: 0, seenT: 0, speed: 0.55, stareT: 0 },
       shake: 0, heart: 0, nextCreak: 6, nextWhisper: 14, footPhase: 0,
@@ -489,7 +489,7 @@
 
     // ---------- flow ----------
     function reset() {
-      P.x = 0; P.z = 2.2; P.yaw = 0; P.pitch = 0; P.keys = 0; P.time = 0;
+      P.x = 0; P.z = 2.2; P.yaw = Math.PI; P.pitch = 0; P.keys = 0; P.time = 0;
       P.running = true; P.over = false; P.won = false; P.shake = 0;
       P.ghost.active = false; P.ghost.seenT = 0; P.ghost.z = P.z + 22; P.ghost.x = 0;
       P.nextCreak = 5 + Math.random() * 5; P.nextWhisper = 10 + Math.random() * 8; P.heart = 0;

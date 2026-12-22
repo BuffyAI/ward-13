@@ -36,3 +36,10 @@ Open https://buffyai.github.io/hospital-horror/ (desktop or phone).
 ## File
 
 - `index.html` — the whole game
+
+## Updates (v2)
+
+- **Pause**: press `Esc` or `P`, or tap the PAUSE button. The game also pauses when the tab is hidden.
+- **Nightmare mode**: switch mode on the start screen. It wakes earlier, runs faster, and takes longer to fade.
+- **Best escape time**: saved in your browser and shown on the start and win screens.
+- **Footsteps**: soft thuds while you walk.

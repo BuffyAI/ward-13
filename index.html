@@ -47,7 +47,11 @@
     @keyframes tw { from { transform: scaleY(1); } to { transform: scaleY(.82); } }
     #scare .flick { position: absolute; inset: 0; background: rgba(160,0,0,.35); mix-blend-mode: screen; animation: fl .09s infinite alternate; }
     @keyframes fl { from { opacity: 0; } to { opacity: .8; } }
-    #pause { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); z-index: 15; }
+    #pauseBtn { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 9; padding: 7px 16px; font-size: 13px; font-weight: 700; cursor: pointer; background: rgba(20,20,24,.55); color: #e9e6dd; border: 1px solid rgba(255,255,255,.25); border-radius: 8px; letter-spacing: 1px; }
+    #paused { position: fixed; inset: 0; z-index: 25; background: rgba(0,0,0,.82); display: none; align-items: center; justify-content: center; text-align: center; }
+    #paused h2 { font-size: 36px; letter-spacing: 5px; margin: 0 0 8px; font-family: Georgia, "Times New Roman", serif; color: #e9e6dd; }
+    #paused p { color: #b8b2a6; font-size: 14px; margin: 0 0 18px; }
+    #paused button { padding: 12px 30px; font-size: 16px; font-weight: 700; cursor: pointer; background: #a81317; color: #fff; border: 0; border-radius: 10px; letter-spacing: 1px; }
   </style>
   <script type="importmap">
   { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
@@ -61,6 +65,8 @@
   <div id="red" class="ui"></div>
   <div id="msg" class="ui"></div>
   <div id="joy"><div id="knob"></div></div>
+  <button id="pauseBtn" title="Pause (Esc)">PAUSE</button>
+  <div id="paused"><div><h2>PAUSED</h2><p>It waits while you rest.</p><button id="resume">RESUME</button></div></div>
 
   <div id="scare"><div class="face"><div class="eye l"></div><div class="eye r"></div><div class="mouth"></div></div><div class="flick"></div></div>
 
@@ -69,6 +75,8 @@
     <p>St. Aldric's Hospital closed in 1989. You are inside it now. The power is almost gone.</p>
     <p>Find <b>3 keys</b>, reach the exit at the end of the hall, and do not let <b>it</b> find you.</p>
     <p><b>Desktop:</b> WASD to move, drag the mouse to look, Shift to run.<br/><b>Phone:</b> left stick to move, drag the right side to look.</p>
+    <div style="margin-top:10px;font-size:14px;color:#b8b2a6">Mode: <button id="mode" style="margin-left:6px;padding:6px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#ffdf8a;font-weight:700;cursor:pointer">NORMAL</button></div>
+    <p id="best-line" style="margin-top:8px;color:#8fdc9e;min-height:20px"></p>
     <button class="go" id="go">ENTER THE WARD</button>
   </div>
 
@@ -399,6 +407,7 @@
       keys: 0, time: 0, running: false, over: false, won: false,
       ghost: { active: false, x: 0, z: 0, phase: 0, seenT: 0, speed: 0.55, stareT: 0 },
       shake: 0, heart: 0, nextCreak: 6, nextWhisper: 14, footPhase: 0,
+      paused: false, diff: 0, lastStep: 0, best: Number(localStorage.getItem('ward13_best') || 0),
     };
     const move = { f: 0, s: 0 };
 
@@ -420,13 +429,19 @@
       endTitle: document.getElementById('end-title'), endText: document.getElementById('end-text'),
       again: document.getElementById('again'), scare: document.getElementById('scare'), joy: document.getElementById('joy'),
       knob: document.getElementById('knob'),
+      paused: document.getElementById('paused'), resume: document.getElementById('resume'),
+      pauseBtn: document.getElementById('pauseBtn'), mode: document.getElementById('mode'),
+      bestLine: document.getElementById('best-line'),
     };
     let msgT = 0;
     function say(text, dur) { el.msg.textContent = text; el.msg.style.opacity = 1; msgT = dur || 2.4; }
 
     // ---------- input ----------
     const keysDown = {};
-    window.addEventListener('keydown', (e) => { keysDown[e.code] = true; });
+    window.addEventListener('keydown', (e) => {
+      keysDown[e.code] = true;
+      if ((e.code === 'Escape' || e.code === 'KeyP') && P.running) togglePause();
+    });
     window.addEventListener('keyup', (e) => { keysDown[e.code] = false; });
 
     let lookId = null, lookX = 0, lookY = 0;
@@ -487,10 +502,38 @@
     });
     window.addEventListener('touchcancel', () => { joyId = null; lookId = null; move.f = 0; move.s = 0; el.knob.style.transform = 'translate(0,0)'; });
 
+    // ---------- pause ----------
+    function togglePause(force) {
+      if (P.over || !P.running) return;
+      const want = typeof force === 'boolean' ? force : !P.paused;
+      if (want === P.paused) return;
+      P.paused = want;
+      el.paused.style.display = want ? 'flex' : 'none';
+      if (want) {
+        for (const k in keysDown) keysDown[k] = false;
+        joyId = null; lookId = null; move.f = 0; move.s = 0; el.knob.style.transform = 'translate(0,0)';
+        if (AC && AC.state === 'running') AC.suspend();
+      } else if (AC && AC.state === 'suspended') AC.resume();
+    }
+    el.pauseBtn.addEventListener('click', () => togglePause());
+    el.pauseBtn.addEventListener('touchstart', (e) => { e.stopPropagation(); }, { passive: true });
+    el.resume.addEventListener('click', () => togglePause(false));
+    document.addEventListener('visibilitychange', () => { if (document.hidden && P.running && !P.paused) togglePause(true); });
+
+    function refreshBest() {
+      el.mode.textContent = P.diff ? 'NIGHTMARE' : 'NORMAL';
+      el.mode.style.color = P.diff ? '#ff6b6b' : '#ffdf8a';
+      el.bestLine.textContent = P.best > 0 ? `Best escape: ${P.best.toFixed(1)}s` : '';
+    }
+    el.mode.addEventListener('click', () => { P.diff = P.diff ? 0 : 1; refreshBest(); });
+
     // ---------- flow ----------
     function reset() {
       P.x = 0; P.z = 2.2; P.yaw = Math.PI; P.pitch = 0; P.keys = 0; P.time = 0;
       P.running = true; P.over = false; P.won = false; P.shake = 0;
+      P.paused = false; el.paused.style.display = 'none'; P.lastStep = 0;
+      if (AC && AC.state === 'suspended') AC.resume();
+      refreshBest();
       P.ghost.active = false; P.ghost.seenT = 0; P.ghost.z = P.z + 22; P.ghost.x = 0;
       P.nextCreak = 5 + Math.random() * 5; P.nextWhisper = 10 + Math.random() * 8; P.heart = 0;
       for (const k of keys) { k.taken = false; k.group.visible = true; }
@@ -539,7 +582,7 @@
       if (Math.abs(z - P.z) < 9) z = P.z + 16;
       g.z = Math.max(5, Math.min(LEN - 6, z));
       g.x = (Math.random() - 0.5) * 4.2;
-      g.speed = 0.5 + Math.min(0.55, P.keys * 0.14) + (initial ? 0 : 0.1);
+      g.speed = (0.5 + Math.min(0.55, P.keys * 0.14) + (initial ? 0 : 0.1)) * (P.diff ? 1.3 : 1);
       ghost.visible = true;
       ghost.position.set(g.x, 0, g.z);
       if (AC) { beep(58, 1.6, 'sine', 0.4, 34); noiseBurst(1.8, 0.18, 300, 90); }
@@ -579,6 +622,7 @@
 
       if (msgT > 0) { msgT -= dt; if (msgT <= 0) el.msg.style.opacity = 0; }
 
+      if (P.paused) { applyCamera(dt); return; }
       if (!P.running) {
         if (P.over && el.scare.style.display !== 'flex' && !P.won) {
           // dying screen: hide the figure and let the end screen show
@@ -607,6 +651,11 @@
         P.x += (-sin * mf + cos * ms) * speed * dt;
         P.z += (-cos * mf - sin * ms) * speed * dt;
         P.footPhase += dt * speed * 2.2;
+        const stepN = Math.floor(P.footPhase * 3.1 / Math.PI);
+        if (stepN !== P.lastStep) {
+          P.lastStep = stepN;
+          if (AC) noiseBurst(0.09, (run || clickRun) ? 0.09 : 0.05, 150, 55);
+        }
       }
       // corridor collision
       P.x = Math.max(-HALF + 0.48, Math.min(HALF - 0.48, P.x));
@@ -641,10 +690,13 @@
 
       // ----- exit -----
       if (P.keys >= 3 && P.z > LEN - 2.4) {
-        P.won = true; P.running = false;
+        P.won = true; P.running = false; P.paused = false;
+        let newBest = false;
+        if (!P.best || P.time < P.best) { P.best = P.time; localStorage.setItem('ward13_best', String(P.best)); newBest = true; }
+        refreshBest();
         exitMat.emissive.setHex(0x1b6b2a);
         if (AC) { beep(520, 0.3, 'sine', 0.25); beep(780, 0.5, 'sine', 0.22); }
-        endGame('YOU ESCAPED', `You walked out of Ward 13 after ${P.time.toFixed(1)} seconds. But the keys are still warm.`);
+        endGame('YOU ESCAPED', `You walked out of Ward 13 after ${P.time.toFixed(1)} seconds${newBest ? ' — a new best!' : ''}. Best escape: ${P.best.toFixed(1)}s. But the keys are still warm.`);
         return;
       }
 
@@ -652,8 +704,8 @@
       const g = P.ghost;
       if (!g.active) {
         // it wakes up on a timer and after a key has been taken
-        if (P.time > 14 || P.keys >= 1) {
-          if (Math.random() < dt * (P.keys >= 1 ? 0.5 : 0.22)) spawnGhost(false);
+        if (P.time > (P.diff ? 9 : 14) || P.keys >= 1) {
+          if (Math.random() < dt * (P.keys >= 1 ? 0.5 : 0.22) * (P.diff ? 1.5 : 1)) spawnGhost(false);
         }
       } else {
         // is the player looking at it?
@@ -675,7 +727,7 @@
         // if it gets in front of you, it freezes; if it reaches you, it takes you
         if (d < 1.35) { triggerScare(); return; }
         // it fades away if you stare at it for a while
-        if (g.stareT > 3.4) {
+        if (g.stareT > (P.diff ? 4.4 : 3.4)) {
           g.active = false; ghost.visible = false; g.stareT = 0;
           say('...it is gone. For now.', 2.2);
           if (AC) noiseBurst(0.9, 0.14, 400, 110);
@@ -739,6 +791,7 @@
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
+    refreshBest();
     applyCamera(0);
     if (location.hash === '#play') { initAudio(); reset(); }
   </script>
